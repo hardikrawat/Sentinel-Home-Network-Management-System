@@ -28,6 +28,9 @@ Unlike basic router admin panels, SENTINEL gives you:
 
 ---
 
+<img width="2737" height="1565" alt="image" src="https://github.com/user-attachments/assets/26458438-1baa-4fae-8fe6-d943622d46be" />
+
+
 ## ✨ Features
 
 ### Core Monitoring
