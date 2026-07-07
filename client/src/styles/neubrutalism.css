@@ -1,0 +1,74 @@
+:root {
+  /* ═══ NEUBRUTALISM COLOR SYSTEM ═══ */
+  --nb-bg:           #F5F0EB;          /* Warm cream/gray page background */
+  --nb-surface:      #FFFFFF;          /* Pure white card backgrounds */
+  --nb-border:       #1A1A2E;          /* Near-black dark navy border color */
+  --nb-shadow:       #1A1A2E;          /* Opaque hard shadow color */
+  
+  /* Vibrant Neubrutalist Accent Colors */
+  --nb-yellow:       #FFE600;          /* Primary accents / CTAs */
+  --nb-pink:         #FF6B9D;          /* Emergency / Critical alerts */
+  --nb-cyan:         #4DEEEA;          /* Network / Online metrics */
+  --nb-lime:         #74EE15;          /* Success / Active states */
+  --nb-coral:        #FF6F61;          /* Warning alerts */
+  --nb-orange:       #FF9F1C;          /* Medium alerts / indicators */
+  --nb-purple:       #B388FF;          /* Devices / Systems */
+  --nb-blue:         #4D9DFF;          /* Neutral Info / links */
+
+  /* Font settings */
+  --nb-font-ui:      'Space Grotesk', sans-serif;
+  --nb-font-mono:    'JetBrains Mono', monospace;
+  
+  /* Neubrutalism styling constants */
+  --nb-border-width: 3px;
+  --nb-shadow-offset: 6px;
+  --nb-radius:       12px;
+  --nb-radius-sm:    8px;
+  --nb-radius-lg:    16px;
+  
+  --nb-transition:   all 0.1s steps(4, end); /* Snappy step transitions */
+}
+
+/* Base Resets */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--nb-bg);
+  color: var(--nb-border);
+  font-family: var(--nb-font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--nb-bg);
+  border-left: var(--nb-border-width) solid var(--nb-border);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--nb-border);
+  border: 2px solid var(--nb-bg);
+  border-radius: var(--nb-radius-sm);
+}
+
+/* Monospace helpers */
+.font-mono {
+  font-family: var(--nb-font-mono);
+}
+
+/* Layout helpers */
+.flex-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
