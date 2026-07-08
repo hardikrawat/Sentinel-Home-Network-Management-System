@@ -1,8 +1,37 @@
 const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const os = require('os');
 const config = require('../config');
 const schema = require('./schema');
+
+// Encryption helpers for sensitive data (e.g., sudo password)
+const ENCRYPTION_KEY = crypto.createHash('sha256').update(os.hostname() + 'sentinel-secret-key').digest();
+const IV_LENGTH = 16;
+
+function encrypt(text) {
+  const iv = crypto.randomBytes(IV_LENGTH);
+  const cipher = crypto.createCipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
+  let encrypted = cipher.update(text, 'utf8', 'hex');
+  encrypted += cipher.final('hex');
+  return iv.toString('hex') + ':' + encrypted;
+}
+
+function decrypt(text) {
+  try {
+    const parts = text.split(':');
+    if (parts.length < 2) return text; // backward compat with plaintext
+    const iv = Buffer.from(parts[0], 'hex');
+    const encrypted = parts.slice(1).join(':');
+    const decipher = crypto.createDecipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
+    let decrypted = decipher.update(encrypted, 'hex', 'utf8');
+    decrypted += decipher.final('utf8');
+    return decrypted;
+  } catch (_) {
+    return text; // fallback for plaintext values
+  }
+}
 
 // Ensure parent directories exist
 const dbDir = path.dirname(config.DB_PATH);
@@ -21,6 +50,13 @@ db.pragma('foreign_keys = ON');
 db.exec(schema);
 
 // Cache prepared statements for performance
+// B03: Whitelist of allowed column names to prevent SQL injection in dynamic updates
+const ALLOWED_DEVICE_COLUMNS = new Set([
+  'mac_address', 'ip_address', 'hostname', 'vendor', 'device_type',
+  'custom_name', 'first_seen', 'last_seen', 'is_online', 'is_blocked',
+  'is_favorite', 'group_id', 'risk_score', 'notes', 'metadata'
+]);
+
 const statements = {
   // Device Queries
   insertDevice: db.prepare(`
@@ -30,8 +66,8 @@ const statements = {
   updateDevice: {
     run: (updates) => {
       const { id, ...fields } = updates;
-      // Filter out only undefined fields to support setting columns to null
-      const keys = Object.keys(fields).filter(k => fields[k] !== undefined);
+      // Filter out undefined fields AND validate against whitelist to prevent SQL injection
+      const keys = Object.keys(fields).filter(k => fields[k] !== undefined && ALLOWED_DEVICE_COLUMNS.has(k));
       if (keys.length === 0) return { changes: 0 };
       
       const setClause = keys.map(k => `${k} = ?`).join(', ');
@@ -56,10 +92,11 @@ const statements = {
     WHERE device_id = ? AND metric_type = ? AND timestamp >= ? AND timestamp <= ?
     ORDER BY timestamp ASC
   `),
+  // B32: Added endTimestamp upper bound. Params: device_id, metric_type, startTimestamp, endTimestamp, intervalSec
   getMetricsAggregated: db.prepare(`
     SELECT AVG(value) as avg_val, MAX(value) as max_val, MIN(value) as min_val, timestamp
     FROM metrics
-    WHERE device_id = ? AND metric_type = ? AND timestamp >= ?
+    WHERE device_id = ? AND metric_type = ? AND timestamp >= ? AND timestamp <= ?
     GROUP BY (timestamp / ?)
     ORDER BY timestamp ASC
   `),
@@ -172,7 +209,7 @@ const setupDefaults = () => {
         device_filter: 'all',
         enabled: 1,
         cooldown_seconds: 60,
-        created_at: Date.now()
+        created_at: Math.floor(Date.now() / 1000)
       },
       {
         id: 'device_offline',
@@ -185,7 +222,7 @@ const setupDefaults = () => {
         device_filter: 'all',
         enabled: 1,
         cooldown_seconds: 60,
-        created_at: Date.now()
+        created_at: Math.floor(Date.now() / 1000)
       },
       {
         id: 'high_latency',
@@ -198,7 +235,7 @@ const setupDefaults = () => {
         device_filter: 'all',
         enabled: 1,
         cooldown_seconds: 300,
-        created_at: Date.now()
+        created_at: Math.floor(Date.now() / 1000)
       },
       {
         id: 'packet_loss',
@@ -211,7 +248,7 @@ const setupDefaults = () => {
         device_filter: 'all',
         enabled: 1,
         cooldown_seconds: 300,
-        created_at: Date.now()
+        created_at: Math.floor(Date.now() / 1000)
       }
     ];
 
@@ -254,6 +291,8 @@ module.exports = {
   db,
   statements,
   insertMetricBatch,
+  encrypt,
+  decrypt,
   
   // Database Maintenance
   housekeep: () => {
@@ -301,7 +340,10 @@ module.exports = {
     const eventsCount = db.prepare(`DELETE FROM events WHERE timestamp < ?`).run(deleteEventsBefore).changes;
     const alertsCount = db.prepare(`DELETE FROM alert_events WHERE status = 'resolved' AND resolved_at < ?`).run(deleteAlertsBefore).changes;
 
-    db.exec('VACUUM');
+    // B20: Only VACUUM if significant data was deleted to avoid blocking
+    if (metricsCount + eventsCount + alertsCount > 100) {
+      db.exec('VACUUM');
+    }
     
     console.log(`Database housekeep complete: Deleted ${metricsCount} raw metrics, ${eventsCount} events, and ${alertsCount} alert records.`);
     return { metricsCount, eventsCount, alertsCount };
@@ -322,11 +364,13 @@ module.exports = {
     setupDefaults();
 
     if (sudoPassword) {
+      // B04: Encrypt the sudo password before re-inserting after reset
+      const encryptedPassword = encrypt(sudoPassword);
       db.prepare(`
         INSERT INTO settings (key, value, updated_at)
         VALUES ('sudo_password', ?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-      `).run(sudoPassword, Date.now());
+      `).run(encryptedPassword, Math.floor(Date.now() / 1000));
     }
   }
 };

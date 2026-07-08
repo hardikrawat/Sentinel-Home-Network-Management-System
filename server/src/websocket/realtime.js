@@ -1,7 +1,7 @@
 const socketIo = require('socket.io');
 const os = require('os');
+const config = require('../config');
 const orchestrator = require('../engine/discovery-orchestrator');
-const triggerEngine = require('../engine/trigger-engine');
 
 class WebsocketRealtime {
   constructor() {
@@ -9,14 +9,26 @@ class WebsocketRealtime {
   }
 
   initialize(server) {
+    // B06: Lock down WebSocket CORS to known origins
     this.io = socketIo(server, {
       cors: {
-        origin: '*', // Permit all origins in dev mode; update for production
-        methods: ['GET', 'POST', 'PUT']
+        origin: config.ALLOWED_ORIGINS || ['http://localhost:5173', 'http://localhost:3000'],
+        methods: ['GET', 'POST', 'PUT'],
+        credentials: true
       }
     });
 
     this.io.on('connection', (socket) => {
+      // B22: Validate auth token if API_TOKEN is configured
+      if (config.API_TOKEN) {
+        const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+        if (token !== config.API_TOKEN) {
+          console.log(`Web Client rejected (unauthorized): ID=${socket.id}`);
+          socket.disconnect(true);
+          return;
+        }
+      }
+
       console.log(`Web Client connected: ID=${socket.id}`);
 
       // Immediately send host system specs
@@ -72,14 +84,9 @@ class WebsocketRealtime {
       this.broadcast('metrics:bandwidth', bandwidth);
     });
 
-    // Bind Alert trigger events
-    triggerEngine.on('alert:triggered', (alertEvent) => {
-      this.broadcast('alert:triggered', alertEvent);
-    });
-
-    triggerEngine.on('alert:resolved', (data) => {
-      this.broadcast('alert:resolved', data);
-    });
+    // B13: REMOVED direct triggerEngine alert listeners here — they are already handled
+    // by AlertManager.handleAlertTrigger() and AlertManager.handleAlertResolve() which
+    // call this.ws.broadcast() directly. Keeping both would cause duplicate alert events.
 
     console.log('Socket.IO real-time event dispatcher loaded.');
   }
@@ -95,9 +102,13 @@ class WebsocketRealtime {
     const freeMem = os.freemem();
     const usedMem = totalMem - freeMem;
     const cpuLoad = os.loadavg()[0]; // 1-minute load average
+    const cpuCount = os.cpus().length;
+
+    // B19: Fix CPU % calculation — load avg / cpu count * 100, capped at 100
+    const cpuPercent = Math.min(100, parseFloat(((cpuLoad / cpuCount) * 100).toFixed(2)));
 
     return {
-      cpu: parseFloat((cpuLoad * 10).toFixed(2)), // simple conversion to pct
+      cpu: cpuPercent,
       memory: parseFloat(((usedMem / totalMem) * 100).toFixed(2)),
       uptime: Math.floor(os.uptime()),
       timestamp: Math.floor(Date.now() / 1000)

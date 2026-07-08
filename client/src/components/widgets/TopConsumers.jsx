@@ -1,39 +1,45 @@
 import React from 'react';
-import Card from '../ui/Card';
+import useSentinelStore from '../../store';
 import BarChart from '../charts/BarChart';
 
+/**
+ * F10: Replace random/simulated bandwidth data with real latency metrics from the Zustand store.
+ * If no metrics exist yet, show a placeholder instead of random values.
+ */
 const TopConsumers = ({ devices = [] }) => {
-  // Sort devices by mock consumption data for visual demo or real bandwidth stats if present
-  // For a production setup, we can query recent metrics average. To keep it simple and robust,
-  // we'll rank devices randomly or using their active bandwidth metrics if available.
-  
+  // F10: Read real latency metrics from the store
+  const metrics = useSentinelStore(state => state.metrics);
+
   const activeDevices = devices
     .filter(d => d.is_online)
-    .map(d => {
-      // Simulate random bandwidth consumption values to populate the chart
-      const randomUsageMbps = Math.random() * 15 + 1; // 1-16 Mbps
-      return {
-        name: d.custom_name || d.hostname || d.ip_address,
-        usage: d.device_type === 'smart_tv' ? randomUsageMbps + 20 : randomUsageMbps // TV consumes more
-      };
-    })
-    .sort((a, b) => b.usage - a.usage)
+    .map(d => ({
+      name: (d.custom_name || d.hostname || d.ip_address || '').substring(0, 16),
+      // Use real latency data if available, otherwise 0 (not random)
+      latency: metrics[d.id]?.latency_ms ?? 0,
+      packetLoss: metrics[d.id]?.packet_loss_pct ?? 0
+    }))
+    // Sort by latency descending (highest latency = most concerning consumer)
+    .sort((a, b) => b.latency - a.latency)
     .slice(0, 5);
 
-  const labels = activeDevices.map(d => d.name.substring(0, 15));
-  const data = activeDevices.map(d => parseFloat(d.usage.toFixed(1)));
+  const hasRealData = activeDevices.some(d => d.latency > 0);
+
+  const labels = activeDevices.map(d => d.name);
+  const data = activeDevices.map(d => parseFloat(d.latency.toFixed(1)));
 
   return (
     <div style={{ width: '100%' }}>
-      {data.length > 0 ? (
-        <BarChart 
-          labels={labels} 
-          data={data} 
-          title="BANDWIDTH CONSUMED (Mbps)" 
+      {hasRealData ? (
+        <BarChart
+          labels={labels}
+          data={data}
+          title="LATENCY BY DEVICE (ms)"
         />
       ) : (
         <div style={{ textAlign: 'center', padding: '32px', color: 'var(--nb-text-light)', fontWeight: 'bold' }}>
-          NO CONSUMPTION TELEMETRY YET
+          {activeDevices.length === 0
+            ? 'NO ACTIVE DEVICES FOUND'
+            : 'AWAITING LATENCY TELEMETRY...'}
         </div>
       )}
     </div>

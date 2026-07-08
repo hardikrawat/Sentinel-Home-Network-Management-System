@@ -4,6 +4,15 @@ import Button from './Button';
 
 const Modal = ({ isOpen, onClose, title, children, footer, className = '', size = 'md' }) => {
   
+  // F31: Lock body scroll while modal is open to prevent background scroll
+  useEffect(() => {
+    if (isOpen) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => { document.body.style.overflow = prevOverflow; };
+    }
+  }, [isOpen]);
+
   // Close on Escape key press
   useEffect(() => {
     const handleEscape = (e) => {
@@ -20,7 +29,10 @@ const Modal = ({ isOpen, onClose, title, children, footer, className = '', size 
   const widthStyle = size === 'sm' ? '400px' : size === 'lg' ? '800px' : '550px';
 
   return (
-    <div 
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
       style={{
         position: 'fixed',
         top: 0,

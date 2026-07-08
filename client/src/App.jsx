@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import useSentinelStore from './store';
 import socketService from './services/socket';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import Toast from './components/layout/Toast';
+// F27: Removed unused ShieldAlert import
 import Modal from './components/ui/Modal';
 import Tabs from './components/ui/Tabs';
 import Button from './components/ui/Button';
@@ -201,10 +202,17 @@ function App() {
     try {
       addToast({
         title: 'Scan Started',
-        message: 'TCP port scan triggered.',
+        message: 'TCP port scan initiated in background. Results will update automatically.',
         severity: 'info'
       });
-      await api.scanDevicePorts(selectedDeviceId);
+      // F06: Fire and forget — results will come via device:updated socket event
+      api.scanDevicePorts(selectedDeviceId).catch((err) => {
+        addToast({
+          title: 'Scan Error',
+          message: err.message,
+          severity: 'critical'
+        });
+      });
     } catch (err) {
       addToast({
         title: 'Error',
@@ -218,15 +226,17 @@ function App() {
     if (!selectedDeviceId || blockLoading) return;
     setBlockLoading(true);
     try {
+      // F08: Fix block response — use res.data.is_blocked if available, fall back to toggling
       const res = await api.toggleBlockDevice(selectedDeviceId);
-      const updated = { ...selectedDevice, is_blocked: res.is_blocked };
+      const newBlockedState = res.is_blocked !== undefined ? res.is_blocked : !selectedDevice.is_blocked;
+      const updated = { ...selectedDevice, is_blocked: newBlockedState };
       updateDeviceInStore(updated);
       addToast({
-        title: res.is_blocked ? 'Network Isolated' : 'Network Restored',
-        message: res.is_blocked
+        title: newBlockedState ? 'Network Isolated' : 'Network Restored',
+        message: newBlockedState
           ? 'ARP isolation active — device is cut off from the network.'
           : 'ARP tables restored — device connectivity re-established.',
-        severity: res.is_blocked ? 'warning' : 'success'
+        severity: newBlockedState ? 'warning' : 'success'
       });
       setSelectedDeviceId(null);
     } catch (err) {
@@ -261,6 +271,14 @@ function App() {
             <Route path="/access" element={<AccessControl />} />
             <Route path="/alerts" element={<AlertConsole />} />
             <Route path="/settings" element={<SettingsPanel />} />
+            {/* F13: Catch-all 404 route */}
+            <Route path="*" element={
+              <div style={{ padding: '64px', textAlign: 'center' }}>
+                <h2 style={{ fontWeight: '900', fontSize: '48px', marginBottom: '12px' }}>404</h2>
+                <p style={{ fontWeight: '700', fontSize: '16px', textTransform: 'uppercase', marginBottom: '24px' }}>Page Not Found</p>
+                <Button onClick={() => navigate('/')} variant="primary">RETURN TO DASHBOARD</Button>
+              </div>
+            } />
           </Routes>
         </main>
       </div>

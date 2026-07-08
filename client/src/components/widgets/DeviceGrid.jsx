@@ -61,7 +61,7 @@ const DeviceGrid = ({ devices = [], onSelectDevice }) => {
               </div>
               
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                {device.is_favorite === 1 && <Heart size={16} fill="var(--nb-pink)" color="var(--nb-border)" />}
+                {Boolean(device.is_favorite) && <Heart size={16} fill="var(--nb-pink)" color="var(--nb-border)" />}
                 <StatusIndicator isOnline={device.is_online} />
               </div>
             </div>
