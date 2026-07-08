@@ -17,15 +17,11 @@ router.get('/overview', (req, res) => {
       risk_score: 0
     };
 
-    // Calculate generic risk score based on active alerts and open ports
-    let riskPoints = activeAlerts.length * 15;
-    for (const d of devices) {
-      const meta = JSON.parse(d.metadata || '{}');
-      if (meta.open_ports && meta.open_ports.length > 0) {
-        riskPoints += meta.open_ports.length * 2;
-      }
-    }
-    stats.risk_score = Math.min(100, Math.max(0, riskPoints));
+    // Calculate aggregate risk score from per-device scores (set by updateRiskScores)
+    const deviceRiskSum = devices.reduce((sum, d) => sum + (d.risk_score || 0), 0);
+    stats.risk_score = devices.length > 0
+      ? Math.min(100, Math.round(deviceRiskSum / devices.length))
+      : 0;
 
     res.json({ success: true, data: stats });
   } catch (err) {
@@ -76,7 +72,7 @@ router.get('/bandwidth', (req, res) => {
 router.get('/history', (req, res) => {
   try {
     const { device, type = 'latency', range = '1h', interval } = req.query;
-    
+
     if (!device) {
       return res.status(400).json({ success: false, error: 'device query parameter is required' });
     }
@@ -91,21 +87,18 @@ router.get('/history', (req, res) => {
 
     let data;
     if (interval) {
-      // Group/downsample metrics if interval (in seconds) is provided
+      // B31: Validate interval before use
       const intervalSec = parseInt(interval, 10);
+      if (isNaN(intervalSec) || intervalSec <= 0) {
+        return res.status(400).json({ success: false, error: 'Invalid interval parameter. Must be a positive integer (seconds).' });
+      }
+      // B32: Pass endTimestamp as 4th param to match updated getMetricsAggregated query
       data = dbHelper.statements.getMetricsAggregated.all(
-        device,
-        type,
-        startTimestamp,
-        intervalSec
+        device, type, startTimestamp, endTimestamp, intervalSec
       );
     } else {
-      // Raw historical query
       data = dbHelper.statements.getMetricsHistory.all(
-        device,
-        type,
-        startTimestamp,
-        endTimestamp
+        device, type, startTimestamp, endTimestamp
       );
     }
 

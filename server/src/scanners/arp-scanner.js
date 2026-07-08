@@ -1,4 +1,4 @@
-const { exec } = require('child_process');
+const { exec, spawn } = require('child_process');
 const dbHelper = require('../database/db');
 const pingScanner = require('./ping-scanner');
 const path = require('path');
@@ -224,7 +224,7 @@ const OUI_MAP = {
   'c83c85': 'Apple',
   'c869cd': 'Apple',
   'c86f1d': 'Apple',
-  'c88550a': 'Apple',
+  'c88550': 'Apple',
   'c8b5b7': 'Apple',
   'c8d7b0': 'Apple',
   'cc08e0': 'Apple',
@@ -383,10 +383,24 @@ const getInterface = () => {
 const runIsolatedScan = (iface, gwMac, subnetStr, pwd) => {
   return new Promise((resVal) => {
     const scriptPath = path.join(__dirname, '../../scripts/isolated_scanner.py');
-    const runCmd = `echo "${pwd.replace(/"/g, '\\"')}" | sudo -S python3 "${scriptPath}" "${iface}" "${gwMac}" "${subnetStr}"`;
-    exec(runCmd, (err, stdout) => {
-      if (err) {
-        console.error('[ISOLATED SCAN ERROR]', err.message);
+    // B01: Use spawn with stdin instead of exec with shell interpolation — prevents command injection
+    const child = spawn('sudo', ['-S', 'python3', scriptPath, iface, gwMac, subnetStr], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+
+    // Write password to stdin (never exposed to shell)
+    child.stdin.write(pwd + '\n');
+    child.stdin.end();
+
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout.on('data', (data) => { stdout += data.toString(); });
+    child.stderr.on('data', (data) => { stderr += data.toString(); });
+
+    child.on('close', (code) => {
+      if (code !== 0) {
+        console.error('[ISOLATED SCAN ERROR]', stderr.substring(0, 500));
         return resVal([]);
       }
       try {
@@ -398,9 +412,14 @@ const runIsolatedScan = (iface, gwMac, subnetStr, pwd) => {
           resVal([]);
         }
       } catch (parseErr) {
-        console.error('[ISOLATED SCAN PARSE ERROR]', parseErr.message, stdout);
+        console.error('[ISOLATED SCAN PARSE ERROR]', parseErr.message, stdout.substring(0, 200));
         resVal([]);
       }
+    });
+
+    child.on('error', (err) => {
+      console.error('[ISOLATED SCAN ERROR]', err.message);
+      resVal([]);
     });
   });
 };
@@ -488,20 +507,31 @@ const scan = async () => {
         }
       }
 
-      // Deduplicate by MAC address
+      // Deduplicate: primary key is MAC, but if MAC is N/A (unavailable), use IP as key
+      // Skip any device whose MAC could not be resolved (prevents 'N/A (ip)' junk entries)
       const uniqueDevicesMap = new Map();
       for (const d of devices) {
-        // If an isolated client's MAC matches the gateway MAC, label it as Not Available (N/A)
+        // If an isolated client's MAC matches the gateway MAC, it means ARP didn't resolve properly
+        // — skip these devices entirely to prevent garbage entries in the DB
         if (gatewayMac && d.mac_address === gatewayMac && d.ip_address !== gatewayIp) {
-          d.mac_address = `N/A (${d.ip_address})`;
-          d.vendor = 'Isolated Client';
+          console.log(`[ARP] Skipping unresolved ARP entry: IP=${d.ip_address} (MAC matched gateway — not a real device)`);
+          continue;
         }
 
-        // If the hostname matches "?" or "unknown", keep the map clean
+        // Skip multicast / broadcast MACs (01:xx, ff:ff:ff:ff:ff:ff)
+        if (d.mac_address && (d.mac_address.startsWith('01:') || d.mac_address === 'ff:ff:ff:ff:ff:ff')) {
+          console.log(`[ARP] Skipping multicast/broadcast MAC: ${d.mac_address}`);
+          continue;
+        }
+
+        // Normalize hostname fallbacks
         if (d.hostname === '?' || d.hostname === 'Unknown Host') {
           d.hostname = `device-${d.ip_address.replace(/\./g, '-')}`;
         }
-        uniqueDevicesMap.set(d.mac_address, d);
+
+        // Use MAC as primary key; if MAC is absent/invalid fall back to IP (prevents duplicate rows)
+        const key = (d.mac_address && d.mac_address.length >= 17) ? d.mac_address : d.ip_address;
+        uniqueDevicesMap.set(key, d);
       }
 
       resolve(Array.from(uniqueDevicesMap.values()));

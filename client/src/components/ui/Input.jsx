@@ -27,8 +27,8 @@ const Select = ({ label, value, onChange, options = [], className = '', error, .
         className={`nb-input nb-select ${className}`}
         {...props}
       >
-        {options.map((opt, idx) => (
-          <option key={idx} value={opt.value}>
+        {options.map((opt) => (
+          <option key={`${opt.value}`} value={opt.value}>
             {opt.label}
           </option>
         ))}

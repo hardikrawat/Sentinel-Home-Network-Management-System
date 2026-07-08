@@ -16,8 +16,8 @@ const GaugeWidget = ({ value = 0, max = 100, label = 'Bandwidth Usage', unit = '
   else if (percentage > 50) color = 'var(--nb-orange)';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ position: 'relative', width: '150px', height: '150px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: '4px 0' }}>
+      <div style={{ position: 'relative', width: '120px', height: '120px' }}>
         <svg 
           viewBox="0 0 120 120" 
           style={{ 
@@ -105,7 +105,7 @@ const GaugeWidget = ({ value = 0, max = 100, label = 'Bandwidth Usage', unit = '
           fontWeight: '800', 
           textTransform: 'uppercase', 
           letterSpacing: '0.5px',
-          marginTop: '12px',
+          marginTop: '8px',
           color: 'var(--nb-border)'
         }}
       >

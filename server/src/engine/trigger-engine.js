@@ -111,12 +111,18 @@ class TriggerEngine extends EventEmitter {
     this.emit('alert:resolved', { id: alertId, resolved_at: now });
   }
 
-  // Generate event-driven alerts directly
+  // B26: Generate event-driven alerts directly with cooldown enforcement
   createEventAlert(ruleId, deviceId, val, customMsg) {
     const rule = dbHelper.statements.getAlertRuleById.get(ruleId);
     if (!rule || rule.enabled === 0) return;
 
+    // B26: Check cooldown to prevent repeated event alerts flooding
+    const cooldownKey = `${ruleId}:${deviceId}`;
+    const lastFired = this.cooldowns.get(cooldownKey) || 0;
     const now = Math.floor(Date.now() / 1000);
+    if (now - lastFired < rule.cooldown_seconds) return;
+    this.cooldowns.set(cooldownKey, now);
+
     const alertId = uuidv4();
     const device = dbHelper.statements.getDeviceById.get(deviceId);
     const deviceName = device ? (device.custom_name || device.hostname || device.ip_address) : 'System';

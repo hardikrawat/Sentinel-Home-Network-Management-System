@@ -3,6 +3,10 @@ const path = require('path');
 module.exports = {
   PORT: process.env.PORT || 3001,
   DB_PATH: path.join(__dirname, '../data/sentinel.db'),
+
+  // B05: Authentication & CORS
+  API_TOKEN: process.env.SENTINEL_API_TOKEN || null,
+  ALLOWED_ORIGINS: process.env.SENTINEL_CORS_ORIGINS ? process.env.SENTINEL_CORS_ORIGINS.split(',') : ['http://localhost:5173', 'http://localhost:3000'],
   
   // Scanning Intervals (in seconds)
   SCAN_INTERVAL_ARP: 30,
@@ -17,8 +21,8 @@ module.exports = {
   OFFLINE_THRESHOLD: 3, // missed scans before marked offline
   PORT_TIMEOUT: 2000, // ms
 
-  // SNMP Configuration
-  SNMP_COMMUNITY: 'public',
+  // SNMP Configuration (B36: overridable via env var)
+  SNMP_COMMUNITY: process.env.SNMP_COMMUNITY || 'public',
   SNMP_VERSION: 1,
 
   // Common TCP Ports to scan

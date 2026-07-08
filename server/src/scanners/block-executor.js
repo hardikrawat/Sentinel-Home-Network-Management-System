@@ -1,4 +1,4 @@
-const { exec, spawn } = require('child_process');
+const { exec, spawn, execFile } = require('child_process');
 const path = require('path');
 
 /**
@@ -28,8 +28,9 @@ const activeIsolators = new Map();
  */
 function getInterface() {
   return new Promise((resolve) => {
-    exec('route -n get default 2>/dev/null | grep interface', (err, stdout) => {
-      if (err || !stdout) return resolve('en0'); // default fallback
+    // B02: execFile prevents shell injection — args passed as array
+    execFile('route', ['-n', 'get', 'default'], (err, stdout) => {
+      if (err || !stdout) return resolve('en0');
       const match = stdout.match(/interface:\s*(\S+)/);
       resolve(match ? match[1] : 'en0');
     });
@@ -41,7 +42,12 @@ function getInterface() {
  */
 function getOurMac(iface) {
   return new Promise((resolve) => {
-    exec(`ifconfig ${iface} | grep ether`, (err, stdout) => {
+    // B02: Validate iface is safe alphanumeric before passing to execFile
+    if (!/^[a-zA-Z0-9]+$/.test(iface)) {
+      console.error('[ISOLATOR] Invalid interface name:', iface);
+      return resolve(null);
+    }
+    execFile('ifconfig', [iface], (err, stdout) => {
       if (err || !stdout) return resolve(null);
       const match = stdout.match(/ether\s+([0-9a-f:]+)/i);
       resolve(match ? match[1] : null);
@@ -54,8 +60,9 @@ function getOurMac(iface) {
  */
 function getGatewayIp() {
   return new Promise((resolve) => {
-    exec('route -n get default 2>/dev/null | grep gateway', (err, stdout) => {
-      if (err || !stdout) return resolve('192.168.1.1'); // common default
+    // B02: execFile prevents shell injection
+    execFile('route', ['-n', 'get', 'default'], (err, stdout) => {
+      if (err || !stdout) return resolve('192.168.1.1');
       const match = stdout.match(/gateway:\s*(\S+)/);
       resolve(match ? match[1] : '192.168.1.1');
     });
@@ -67,11 +74,20 @@ function getGatewayIp() {
  */
 function getGatewayMac(gatewayIp) {
   return new Promise((resolve) => {
-    exec(`arp -a | grep '(${gatewayIp})'`, (err, stdout) => {
+    // B02: Validate IP format to prevent injection. Use execFile + grep result in JS
+    if (!/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(gatewayIp)) {
+      console.error('[ISOLATOR] Invalid gateway IP format:', gatewayIp);
+      return resolve(null);
+    }
+    execFile('arp', ['-a'], (err, stdout) => {
       if (err || !stdout) return resolve(null);
-      const match = stdout.match(/at\s+([0-9a-f:]+)/i);
+      // Safely search result string in JS — no shell interpolation
+      const lines = stdout.split('\n');
+      const line = lines.find(l => l.includes(`(${gatewayIp})`));
+      if (!line) return resolve(null);
+      const match = line.match(/at\s+([0-9a-f:]+)/i);
       if (match) {
-        // Normalize MAC: pad single-digit octets (8:92:4:... → 08:92:04:...)
+        // Normalize MAC: pad single-digit octets
         const normalized = match[1].split(':').map(o => o.padStart(2, '0')).join(':');
         resolve(normalized);
       } else {

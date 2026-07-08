@@ -19,7 +19,7 @@ const DeviceGrid = ({ devices = [], onSelectDevice }) => {
   const displayedDevices = devices.slice(0, 6);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%', overflowY: 'auto', paddingRight: '4px' }}>
       {displayedDevices.map((device) => {
         const icon = DEVICE_ICONS[device.device_type] || DEVICE_ICONS.unknown;
         
@@ -61,7 +61,7 @@ const DeviceGrid = ({ devices = [], onSelectDevice }) => {
               </div>
               
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                {device.is_favorite === 1 && <Heart size={16} fill="var(--nb-pink)" color="var(--nb-border)" />}
+                {Boolean(device.is_favorite) && <Heart size={16} fill="var(--nb-pink)" color="var(--nb-border)" />}
                 <StatusIndicator isOnline={device.is_online} />
               </div>
             </div>

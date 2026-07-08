@@ -1,7 +1,9 @@
-/* ═══ SYSTEM SHELL LAYOUT ═══ */
 .sentinel-shell {
   display: flex;
-  min-height: 100vh;
+  height: 125vh;
+  width: 125vw;
+  zoom: 0.8;
+  overflow: hidden;
 }
 
 /* ═══ SIDEBAR NAVIGATION ═══ */
@@ -11,7 +13,7 @@
   border-right: var(--nb-border-width) solid var(--nb-border);
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   position: sticky;
   top: 0;
   transition: var(--nb-transition);
@@ -100,19 +102,27 @@
 
 /* Screen Wrapper */
 .sentinel-content {
-  padding: 32px;
+  padding: 24px;
   flex: 1;
-  overflow-y: auto;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 /* ═══ GRID PRIMITIVES ═══ */
 .widget-grid-overview {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
+  grid-template-rows: 360px 300px;
   gap: 24px;
+  min-height: 0;
 }
 
 /* Responsive grid placements */
+.widget-grid-overview > div > .nb-card {
+  height: 100%;
+}
+
 .col-12 { grid-column: span 12; }
 .col-8  { grid-column: span 8; }
 .col-6  { grid-column: span 6; }

@@ -4,11 +4,34 @@ const { v4: uuidv4 } = require('uuid');
 const dbHelper = require('../database/db');
 const alertManager = require('../engine/alert-manager');
 
+// B10: Valid values for alert rule fields
+const VALID_METRIC_TYPES = ['latency', 'packet_loss', 'bandwidth_rx', 'bandwidth_tx', 'availability', 'discovery'];
+const VALID_CONDITIONS = ['gt', 'lt', 'gte', 'lte', 'eq', 'neq', 'new', 'offline'];
+const VALID_SEVERITIES = ['info', 'warning', 'critical'];
+
+// B10: Sanitize text to prevent XSS
+const sanitize = (str) => str ? String(str).replace(/[<>]/g, '').trim() : '';
+
 // GET /api/alerts - List all alert events
 router.get('/', (req, res) => {
   try {
-    const alerts = dbHelper.statements.getAlertEvents.all();
-    res.json({ success: true, data: alerts });
+    // B21: Pagination
+    const { page = 1, limit = 100 } = req.query;
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const maxLimit = Math.min(parseInt(limit, 10) || 100, 500);
+    const offset = (pageNum - 1) * maxLimit;
+
+    const alerts = dbHelper.db.prepare(`
+      SELECT ae.*, d.custom_name, d.hostname, d.ip_address, r.name as rule_name 
+      FROM alert_events ae
+      LEFT JOIN devices d ON ae.device_id = d.id
+      LEFT JOIN alert_rules r ON ae.rule_id = r.id
+      ORDER BY ae.created_at DESC
+      LIMIT ? OFFSET ?
+    `).all(maxLimit, offset);
+
+    const total = dbHelper.db.prepare(`SELECT COUNT(*) as count FROM alert_events`).get().count;
+    res.json({ success: true, data: alerts, meta: { page: pageNum, limit: maxLimit, total } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -48,11 +71,31 @@ router.get('/rules', (req, res) => {
 router.post('/rules', (req, res) => {
   try {
     const { name, description, metric_type, condition, threshold, severity, device_filter, enabled, cooldown_seconds } = req.body;
-    
+
+    // B10: Input validation
+    if (!name || typeof name !== 'string' || name.trim().length === 0) {
+      return res.status(400).json({ success: false, error: 'Name is required and must be a non-empty string' });
+    }
+    if (name.length > 200) {
+      return res.status(400).json({ success: false, error: 'Name must be under 200 characters' });
+    }
+    if (!metric_type || !VALID_METRIC_TYPES.includes(metric_type)) {
+      return res.status(400).json({ success: false, error: `Invalid metric_type. Must be one of: ${VALID_METRIC_TYPES.join(', ')}` });
+    }
+    if (!condition || !VALID_CONDITIONS.includes(condition)) {
+      return res.status(400).json({ success: false, error: `Invalid condition. Must be one of: ${VALID_CONDITIONS.join(', ')}` });
+    }
+    if (!severity || !VALID_SEVERITIES.includes(severity)) {
+      return res.status(400).json({ success: false, error: `Invalid severity. Must be one of: ${VALID_SEVERITIES.join(', ')}` });
+    }
+    if (threshold === undefined || threshold === null || isNaN(parseFloat(threshold))) {
+      return res.status(400).json({ success: false, error: 'threshold must be a valid number' });
+    }
+
     const rule = {
-      id: `rule_${uuidv4().substring(0, 8)}`,
-      name,
-      description,
+      id: `rule_${uuidv4()}`, // B16: Full UUID instead of truncated 8-char
+      name: sanitize(name),
+      description: sanitize(description || ''),
       metric_type,
       condition,
       threshold: parseFloat(threshold),
@@ -74,16 +117,27 @@ router.post('/rules', (req, res) => {
 router.put('/rules/:id', (req, res) => {
   try {
     const { name, description, metric_type, condition, threshold, severity, device_filter, enabled, cooldown_seconds } = req.body;
-    
+
     const rule = dbHelper.statements.getAlertRuleById.get(req.params.id);
     if (!rule) {
       return res.status(404).json({ success: false, error: 'Alert rule not found' });
     }
 
+    // B10: Validate provided fields on update too
+    if (metric_type && !VALID_METRIC_TYPES.includes(metric_type)) {
+      return res.status(400).json({ success: false, error: `Invalid metric_type. Must be one of: ${VALID_METRIC_TYPES.join(', ')}` });
+    }
+    if (condition && !VALID_CONDITIONS.includes(condition)) {
+      return res.status(400).json({ success: false, error: `Invalid condition. Must be one of: ${VALID_CONDITIONS.join(', ')}` });
+    }
+    if (severity && !VALID_SEVERITIES.includes(severity)) {
+      return res.status(400).json({ success: false, error: `Invalid severity. Must be one of: ${VALID_SEVERITIES.join(', ')}` });
+    }
+
     const updates = {
       id: req.params.id,
-      name: name !== undefined ? name : rule.name,
-      description: description !== undefined ? description : rule.description,
+      name: name !== undefined ? sanitize(name) : rule.name,
+      description: description !== undefined ? sanitize(description) : rule.description,
       metric_type: metric_type !== undefined ? metric_type : rule.metric_type,
       condition: condition !== undefined ? condition : rule.condition,
       threshold: threshold !== undefined ? parseFloat(threshold) : rule.threshold,

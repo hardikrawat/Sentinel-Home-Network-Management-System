@@ -4,10 +4,10 @@ import useSentinelStore from '../store';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
-import { Save, BellOff, Volume2, Shield, Settings2, RefreshCw } from 'lucide-react';
+import { Save, BellOff, Volume2, Shield, Settings2, RefreshCw, Power } from 'lucide-react';
 
 const SettingsPanel = () => {
-  const { settings, updateSettings, addToast } = useSentinelStore();
+  const { settings, updateSettings, addToast, isBackendOnline, setBackendOnline } = useSentinelStore();
 
   // Local state initialized from store settings
   const [muteToasts, setMuteToasts] = useState(settings?.muteToasts || false);
@@ -17,6 +17,38 @@ const SettingsPanel = () => {
   const [txLimit, setTxLimit] = useState(settings?.ispTxLimit || 100);
   const [cooldown, setCooldown] = useState(settings?.alertCooldown || 300);
   const [resetLoading, setResetLoading] = useState(false);
+  const [powerLoading, setPowerLoading] = useState(false);
+
+  const handlePowerToggle = async () => {
+    setPowerLoading(true);
+    try {
+      if (isBackendOnline) {
+        await api.systemShutdown();
+        setBackendOnline(false);
+        addToast({
+          title: 'Backend Shutdown',
+          message: 'Backend services have been stopped.',
+          severity: 'warning'
+        });
+      } else {
+        await api.systemStart();
+        setBackendOnline(true);
+        addToast({
+          title: 'Backend Started',
+          message: 'Backend services are now running.',
+          severity: 'success'
+        });
+      }
+    } catch (err) {
+      addToast({
+        title: 'Power Action Failed',
+        message: err.message,
+        severity: 'critical'
+      });
+    } finally {
+      setPowerLoading(false);
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -243,6 +275,33 @@ const SettingsPanel = () => {
                 disabled={resetLoading}
               >
                 {resetLoading ? 'RESETTING...' : 'RESET DATABASE'}
+              </Button>
+            </div>
+          </Card>
+
+          {/* Section 6: Backend Power Control */}
+          <Card 
+            title="BACKEND SYSTEM POWER" 
+            accentColor={isBackendOnline ? 'var(--nb-green)' : 'var(--nb-red)'}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ fontSize: '13px', fontWeight: 'bold', color: isBackendOnline ? 'var(--nb-green)' : 'var(--nb-red)' }}>
+                STATUS: {isBackendOnline ? 'ONLINE' : 'OFFLINE'}
+              </div>
+              <div style={{ fontSize: '11px', lineHeight: '1.4' }}>
+                {isBackendOnline 
+                  ? "Stop all backend engines including Discovery, WebSockets, and Alert Managers. The UI will remain active but won't receive updates."
+                  : "Start backend engines to resume network scanning, metric collection, and alerting."}
+              </div>
+              <Button 
+                type="button" 
+                variant={isBackendOnline ? 'danger' : 'success'} 
+                onClick={handlePowerToggle}
+                disabled={powerLoading}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              >
+                <Power size={16} />
+                {powerLoading ? 'PROCESSING...' : isBackendOnline ? 'SHUTDOWN BACKEND' : 'START BACKEND'}
               </Button>
             </div>
           </Card>

@@ -62,7 +62,7 @@ const BarChart = ({ data = [], labels = [], title = 'Consumption' }) => {
   }, [data, labels, title]);
 
   return (
-    <div style={{ height: '220px', width: '100%', position: 'relative' }}>
+    <div style={{ height: '100%', width: '100%', position: 'relative', flex: 1, minHeight: '150px' }}>
       <canvas ref={canvasRef} />
     </div>
   );

@@ -3,6 +3,7 @@ const dgram = require('dgram');
 const http = require('http');
 const https = require('https');
 const snmp = require('net-snmp');
+const config = require('../config');
 const dbHelper = require('../database/db');
 const { getVendor } = require('./arp-scanner');
 
@@ -130,6 +131,8 @@ const fetchHttpTitle = (ip, port = 80, secure = false) => {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Sentinel/1.0'
       },
+      // B37: TLS verification disabled intentionally for LAN device probing
+      // Local network devices typically use self-signed certificates
       rejectUnauthorized: false
     };
 
@@ -184,7 +187,8 @@ const fetchHttpTitle = (ip, port = 80, secure = false) => {
 const getSNMPhostname = (ip) => {
   return new Promise((resolve) => {
     try {
-      const session = snmp.createSession(ip, 'public', {
+      // B36: Use configurable SNMP community string (env: SNMP_COMMUNITY)
+      const session = snmp.createSession(ip, config.SNMP_COMMUNITY, {
         port: 161,
         timeout: 1000,
         retries: 0
@@ -229,7 +233,6 @@ const resolveName = async (ip, mac = null) => {
   // 5. Fall back to MAC Vendor Friendly naming block
   if (mac) {
     const vendor = getVendor(mac);
-    console.log("DEBUG inside resolveName - getVendor result:", vendor, "typeof getVendor:", typeof getVendor);
     if (vendor && vendor !== 'Unknown' && vendor !== 'Unknown Manufacturer') {
       // e.g. "Huawei Technologies Client" or "Apple Device"
       return `${vendor} Client`;
