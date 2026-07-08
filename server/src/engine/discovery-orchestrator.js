@@ -113,25 +113,35 @@ class DiscoveryOrchestrator extends EventEmitter {
     const startTime = Date.now();
     try {
       const activeDevices = await arpScanner.scan();
-      
+
       // Resolve hostnames in parallel to get friendly identities
       await Promise.all(activeDevices.map(async (d) => {
         if (d.hostname.startsWith('device-')) {
           const resolved = await hostnameResolver.resolveName(d.ip_address, d.mac_address);
-          if (resolved) {
-            d.hostname = resolved;
-          }
+          if (resolved) d.hostname = resolved;
         }
       }));
 
+      // Track MACs and IPs seen this scan (for offline detection)
       const currentMacs = new Set();
+      const currentIps = new Set();
 
       for (const d of activeDevices) {
-        currentMacs.add(d.mac_address);
-        this.offlineTally.set(d.mac_address, 0); // Reset offline count
+        // Skip any device with an invalid/unresolved MAC — prevents 'N/A (ip)' garbage rows
+        if (!d.mac_address || d.mac_address.length < 17 || d.mac_address.startsWith('N/A')) {
+          console.log(`[SCAN] Skipping invalid MAC entry: IP=${d.ip_address}, MAC=${d.mac_address}`);
+          continue;
+        }
 
-        // Check if device already exists in the SQLite database
+        currentMacs.add(d.mac_address);
+        currentIps.add(d.ip_address);
+        this.offlineTally.set(d.mac_address, 0); // Reset missed-scan counter
+
+        // Look up existing device — primary: by MAC; fallback: by IP (handles ARP timing)
         let dbDevice = dbHelper.statements.getDeviceByMac.get(d.mac_address);
+        if (!dbDevice) {
+          dbDevice = dbHelper.db.prepare(`SELECT * FROM devices WHERE ip_address = ? AND mac_address NOT LIKE 'N/A%' LIMIT 1`).get(d.ip_address);
+        }
         
         if (!dbDevice) {
           // New device discovered!
@@ -153,69 +163,82 @@ class DiscoveryOrchestrator extends EventEmitter {
           };
 
           dbHelper.statements.insertDevice.run(dbDevice);
-          
-          // Log Event
+
           dbHelper.statements.insertEvent.run(
-            'device_connected', 
-            newId, 
-            JSON.stringify({ ip: d.ip_address, hostname: d.hostname }), 
+            'device_connected',
+            newId,
+            JSON.stringify({ ip: d.ip_address, hostname: d.hostname }),
             Math.floor(Date.now() / 1000)
           );
 
-          this.emit('device:discovered', dbDevice);
+          this.emit('device:discovered', { ...dbDevice, is_online: true, is_blocked: false, is_favorite: false, metadata: { services: [] } });
           console.log(`NEW Device Discovered: IP=${d.ip_address}, MAC=${d.mac_address}, Vendor=${d.vendor}`);
         } else {
-          // Device exists, check if status transitioned offline -> online
-          const isReconnected = dbDevice.is_online === 0;
+          // Device exists — update and broadcast
+          const wasOffline = dbDevice.is_online === 0;
           
           const updates = {
             id: dbDevice.id,
+            mac_address: d.mac_address,
             ip_address: d.ip_address,
-            hostname: (dbDevice.hostname && !dbDevice.hostname.startsWith('device-') && dbDevice.hostname !== dbDevice.ip_address) ? dbDevice.hostname : (d.hostname || dbDevice.hostname),
+            hostname: (dbDevice.hostname && !dbDevice.hostname.startsWith('device-') && dbDevice.hostname !== dbDevice.ip_address)
+              ? dbDevice.hostname
+              : (d.hostname || dbDevice.hostname),
             vendor: d.vendor || dbDevice.vendor,
-            device_type: dbDevice.device_type === 'unknown' ? (this.classifyDevice(d.vendor, d.hostname) || 'unknown') : dbDevice.device_type,
+            device_type: dbDevice.device_type === 'unknown'
+              ? (this.classifyDevice(d.vendor, d.hostname) || 'unknown')
+              : dbDevice.device_type,
             last_seen: Math.floor(Date.now() / 1000),
             is_online: 1
           };
 
           dbHelper.statements.updateDevice.run(updates);
 
-          if (isReconnected) {
+          // Fetch updated record to broadcast complete real-time state to frontend
+          const freshDevice = dbHelper.statements.getDeviceById.get(dbDevice.id);
+          const safeMetadata = (() => { try { return JSON.parse(freshDevice.metadata || '{}'); } catch (_) { return {}; } })();
+          const broadcastDevice = { ...freshDevice, is_online: true, is_blocked: Boolean(freshDevice.is_blocked), is_favorite: Boolean(freshDevice.is_favorite), metadata: safeMetadata };
+
+          if (wasOffline) {
             dbHelper.statements.insertEvent.run(
-              'device_connected', 
-              dbDevice.id, 
-              JSON.stringify({ ip: d.ip_address, hostname: d.hostname }), 
+              'device_connected',
+              dbDevice.id,
+              JSON.stringify({ ip: d.ip_address, hostname: d.hostname }),
               Math.floor(Date.now() / 1000)
             );
             this.emit('device:online', { id: dbDevice.id, ip: d.ip_address, mac: d.mac_address });
+            this.emit('device:updated', broadcastDevice);
             console.log(`Device ONLINE: IP=${d.ip_address}, MAC=${d.mac_address}`);
+          } else {
+            // Still online — broadcast update so IP/hostname changes reflect in real-time
+            this.emit('device:updated', broadcastDevice);
           }
         }
       }
 
-      // Check for offline devices: any device flagged online, but missing from current ARP results
+      // Offline detection: devices online in DB but absent from this scan
       const allDevices = dbHelper.statements.getDevices.all();
       for (const dev of allDevices) {
+        // Skip system gateway and devices with invalid MACs
+        if (dev.id === 'system_gateway' || !dev.mac_address || dev.mac_address.startsWith('N/A')) continue;
+
         if (dev.is_online === 1 && !currentMacs.has(dev.mac_address)) {
-          // Increment offline count
           const missedCycles = (this.offlineTally.get(dev.mac_address) || 0) + 1;
           this.offlineTally.set(dev.mac_address, missedCycles);
 
           if (missedCycles >= config.OFFLINE_THRESHOLD) {
-            // Mark offline
-            dbHelper.statements.updateDevice.run({
-              id: dev.id,
-              is_online: 0
-            });
+            dbHelper.statements.updateDevice.run({ id: dev.id, is_online: 0 });
 
             dbHelper.statements.insertEvent.run(
-              'device_disconnected', 
-              dev.id, 
-              JSON.stringify({ ip: dev.ip_address }), 
+              'device_disconnected',
+              dev.id,
+              JSON.stringify({ ip: dev.ip_address }),
               Math.floor(Date.now() / 1000)
             );
 
+            // Broadcast offline + full device update for real-time frontend sync
             this.emit('device:offline', { id: dev.id, ip: dev.ip_address, mac: dev.mac_address, last_seen: dev.last_seen });
+            this.emit('device:updated', { ...dev, is_online: false, is_blocked: Boolean(dev.is_blocked), is_favorite: Boolean(dev.is_favorite) });
             console.log(`Device OFFLINE: IP=${dev.ip_address}, MAC=${dev.mac_address}, Hostname=${dev.hostname}`);
           }
         }

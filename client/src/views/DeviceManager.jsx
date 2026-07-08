@@ -5,8 +5,9 @@ import Input, { Select } from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import StatusIndicator from '../components/ui/StatusIndicator';
-import { Search, Heart, Edit, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Heart, Edit, RefreshCw, Wifi, AlertTriangle } from 'lucide-react';
 import useDevices from '../hooks/useDevices';
+import api from '../services/api';
 
 /**
  * F12: Added error state display.
@@ -28,30 +29,46 @@ const DeviceManager = ({ onSelectDevice }) => {
   // F05: Read devices from the store directly, not from a second useDevices call
   const devices = useSentinelStore(state => state.devices);
   const { loading, error, refetch } = useDevices();
-  const { addToast } = useSentinelStore();
+  const { addToast, isScanning } = useSentinelStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [scanLoading, setScanLoading] = useState(false);
 
   // F20: Debounced search so we don't re-filter on every keystroke
   const debouncedSearch = useDebounce(searchTerm, 250);
 
-  const handleRefresh = useCallback(async () => {
+  // Refresh from DB only (fast, no network scan)
+  const handleRefreshDB = useCallback(async () => {
     try {
       await refetch();
       addToast({
-        title: 'Inventory Refreshed',
-        message: 'Device manager database records re-synchronized.',
+        title: 'List Reloaded',
+        message: 'Pulled latest device records from local database.',
+        severity: 'info'
+      });
+    } catch (err) {
+      addToast({ title: 'Reload Error', message: err.message, severity: 'critical' });
+    }
+  }, [refetch, addToast]);
+
+  // Trigger a live network scan (actual ARP sweep)
+  const handleTriggerScan = useCallback(async () => {
+    if (isScanning || scanLoading) return;
+    setScanLoading(true);
+    try {
+      await api.postScan();
+      addToast({
+        title: 'Network Scan Triggered',
+        message: 'ARP sweep initiated. Results update automatically via live feed.',
         severity: 'success'
       });
     } catch (err) {
-      addToast({
-        title: 'Refresh Error',
-        message: err.message,
-        severity: 'critical'
-      });
+      addToast({ title: 'Scan Error', message: err.message, severity: 'critical' });
+    } finally {
+      setScanLoading(false);
     }
-  }, [refetch, addToast]);
+  }, [isScanning, scanLoading, addToast]);
 
   // Filter device inventory
   const filteredDevices = devices.filter((dev) => {
@@ -205,9 +222,14 @@ const DeviceManager = ({ onSelectDevice }) => {
           />
         </div>
 
-        <Button onClick={handleRefresh} variant="info" disabled={loading}>
-          <RefreshCw size={14} className={loading ? 'spin' : ''} />
-          {loading ? 'LOADING...' : 'REFRESH'}
+        <Button onClick={handleRefreshDB} variant="info" disabled={loading} title="Reload device list from local database">
+          <RefreshCw size={14} style={loading ? { animation: 'spin 1s linear infinite' } : {}} />
+          {loading ? 'LOADING...' : 'RELOAD DB'}
+        </Button>
+
+        <Button onClick={handleTriggerScan} variant="success" disabled={isScanning || scanLoading} title="Trigger live ARP network scan">
+          <Wifi size={14} />
+          {(isScanning || scanLoading) ? 'SCANNING...' : 'LIVE SCAN'}
         </Button>
       </div>
 

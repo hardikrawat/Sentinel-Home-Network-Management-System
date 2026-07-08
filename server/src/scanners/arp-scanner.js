@@ -507,20 +507,31 @@ const scan = async () => {
         }
       }
 
-      // Deduplicate by MAC address
+      // Deduplicate: primary key is MAC, but if MAC is N/A (unavailable), use IP as key
+      // Skip any device whose MAC could not be resolved (prevents 'N/A (ip)' junk entries)
       const uniqueDevicesMap = new Map();
       for (const d of devices) {
-        // If an isolated client's MAC matches the gateway MAC, label it as Not Available (N/A)
+        // If an isolated client's MAC matches the gateway MAC, it means ARP didn't resolve properly
+        // — skip these devices entirely to prevent garbage entries in the DB
         if (gatewayMac && d.mac_address === gatewayMac && d.ip_address !== gatewayIp) {
-          d.mac_address = `N/A (${d.ip_address})`;
-          d.vendor = 'Isolated Client';
+          console.log(`[ARP] Skipping unresolved ARP entry: IP=${d.ip_address} (MAC matched gateway — not a real device)`);
+          continue;
         }
 
-        // If the hostname matches "?" or "unknown", keep the map clean
+        // Skip multicast / broadcast MACs (01:xx, ff:ff:ff:ff:ff:ff)
+        if (d.mac_address && (d.mac_address.startsWith('01:') || d.mac_address === 'ff:ff:ff:ff:ff:ff')) {
+          console.log(`[ARP] Skipping multicast/broadcast MAC: ${d.mac_address}`);
+          continue;
+        }
+
+        // Normalize hostname fallbacks
         if (d.hostname === '?' || d.hostname === 'Unknown Host') {
           d.hostname = `device-${d.ip_address.replace(/\./g, '-')}`;
         }
-        uniqueDevicesMap.set(d.mac_address, d);
+
+        // Use MAC as primary key; if MAC is absent/invalid fall back to IP (prevents duplicate rows)
+        const key = (d.mac_address && d.mac_address.length >= 17) ? d.mac_address : d.ip_address;
+        uniqueDevicesMap.set(key, d);
       }
 
       resolve(Array.from(uniqueDevicesMap.values()));

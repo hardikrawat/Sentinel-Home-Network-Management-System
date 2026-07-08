@@ -50,7 +50,7 @@ export const api = {
   updateSettings: (data) => apiClient.put('/settings', data),
   getSystemInfo: () => apiClient.get('/settings/info'),
   postScan: () => apiClient.post('/settings/scan'),
-  resetDatabase: () => apiClient.post('/settings/reset')
+  resetDatabase: () => apiClient.post('/settings/reset', { confirm: 'RESET_CONFIRMED' })
 };
 
 export default api;
