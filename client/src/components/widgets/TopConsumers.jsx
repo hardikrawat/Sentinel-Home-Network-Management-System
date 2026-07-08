@@ -28,7 +28,7 @@ const TopConsumers = ({ devices = [] }) => {
   const data = activeDevices.map(d => parseFloat(d.latency.toFixed(1)));
 
   return (
-    <div style={{ width: '100%' }}>
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', flex: 1 }}>
       {hasRealData ? (
         <BarChart
           labels={labels}
@@ -36,7 +36,7 @@ const TopConsumers = ({ devices = [] }) => {
           title="LATENCY BY DEVICE (ms)"
         />
       ) : (
-        <div style={{ textAlign: 'center', padding: '32px', color: 'var(--nb-text-light)', fontWeight: 'bold' }}>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '32px', color: 'var(--nb-text-light)', fontWeight: 'bold' }}>
           {activeDevices.length === 0
             ? 'NO ACTIVE DEVICES FOUND'
             : 'AWAITING LATENCY TELEMETRY...'}

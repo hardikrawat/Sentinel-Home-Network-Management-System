@@ -13,5 +13,6 @@ router.use('/metrics', metricRoutes);
 router.use('/alerts', alertRoutes);
 router.use('/groups', groupRoutes);
 router.use('/settings', settingsRoutes);
+router.use('/system', require('./system'));
 
 module.exports = router;

@@ -19,7 +19,7 @@ const DeviceGrid = ({ devices = [], onSelectDevice }) => {
   const displayedDevices = devices.slice(0, 6);
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%', overflowY: 'auto', paddingRight: '4px' }}>
       {displayedDevices.map((device) => {
         const icon = DEVICE_ICONS[device.device_type] || DEVICE_ICONS.unknown;
         

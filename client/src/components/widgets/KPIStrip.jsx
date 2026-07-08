@@ -26,7 +26,7 @@ const KPIStrip = ({ stats = {}, systemInfo = {}, bandwidthHistory = [] }) => {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', width: '100%', marginBottom: '24px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', width: '100%', flexShrink: 0 }}>
       
       {/* Active Devices */}
       <Card className="fade-in">

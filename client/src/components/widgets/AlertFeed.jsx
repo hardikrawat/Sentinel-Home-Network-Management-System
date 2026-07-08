@@ -17,7 +17,7 @@ const AlertFeed = ({ alerts = [], onAckAlert }) => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', height: '100%', flex: 1 }}>
       {activeAlerts.map((alert) => (
         <div
           key={alert.id}
@@ -79,23 +79,25 @@ const AlertFeed = ({ alerts = [], onAckAlert }) => {
       ))}
 
       {activeAlerts.length === 0 && (
-        <div 
-          style={{ 
-            padding: '24px', 
-            textAlign: 'center', 
-            border: '2px solid var(--nb-lime)', 
-            borderRadius: '8px', 
-            background: 'rgba(116, 238, 21, 0.05)', 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            gap: '10px'
-          }}
-        >
-          <Shield size={20} color="var(--nb-lime)" />
-          <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--nb-border)', textTransform: 'uppercase' }}>
-            ALL SYSTEMS SECURED — ZERO THREATS ACTIVE
-          </span>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div 
+            style={{ 
+              padding: '24px', 
+              textAlign: 'center', 
+              border: '2px solid var(--nb-lime)', 
+              borderRadius: '8px', 
+              background: 'rgba(116, 238, 21, 0.05)', 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              gap: '10px'
+            }}
+          >
+            <Shield size={20} color="var(--nb-lime)" />
+            <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--nb-border)', textTransform: 'uppercase' }}>
+              ALL SYSTEMS SECURED — ZERO THREATS ACTIVE
+            </span>
+          </div>
         </div>
       )}
     </div>

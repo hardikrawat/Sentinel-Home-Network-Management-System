@@ -37,6 +37,7 @@ function App() {
     settings,
     isConnected,
     isScanning,
+    isBackendOnline,
     setConnected,
     setScanning,
     pushBandwidthSample,
@@ -65,13 +66,23 @@ function App() {
   useEffect(() => {
     const bootstrap = async () => {
       try {
+        // First check backend status
+        const statusRes = await api.getSystemStatus().catch(() => ({ online: false }));
+        if (statusRes.success !== undefined && !statusRes.online) {
+          useSentinelStore.getState().setBackendOnline(false);
+          // Don't halt completely, just allow UI to load settings
+        } else {
+          useSentinelStore.getState().setBackendOnline(true);
+        }
+
         const [grpsRes, alrtsRes, settingsRes] = await Promise.all([
-          api.getGroups(),
-          api.getAlerts(),
-          api.getSettings()
+          api.getGroups().catch(() => ({ data: [] })),
+          api.getAlerts().catch(() => ({ data: [] })),
+          api.getSettings().catch(() => ({ success: false, data: null }))
         ]);
-        setGroups(grpsRes.data);
-        setAlerts(alrtsRes.data);
+        
+        setGroups(grpsRes.data || []);
+        setAlerts(alrtsRes.data || []);
 
         // Sync settings from backend database
         if (settingsRes.success && settingsRes.data) {
@@ -255,6 +266,23 @@ function App() {
       <Sidebar />
       
       <div className="sentinel-main">
+        {!isBackendOnline && (
+          <div style={{
+            background: 'var(--nb-red)',
+            color: '#fff',
+            padding: '12px 24px',
+            fontWeight: '900',
+            textAlign: 'center',
+            fontSize: '14px',
+            borderBottom: '2px solid var(--nb-border)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px'
+          }}>
+            <span>⚠️ BACKEND IS OFFLINE — SYSTEM POWER DOWN ⚠️</span>
+          </div>
+        )}
         <Header 
           title={getPageTitle()} 
           isConnected={isConnected} 

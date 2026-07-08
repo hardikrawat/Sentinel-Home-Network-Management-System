@@ -1,4 +1,5 @@
 import axios from 'axios';
+import useSentinelStore from '../store';
 
 // Create configured Axios instance
 const apiClient = axios.create({
@@ -10,8 +11,15 @@ const apiClient = axios.create({
 
 // Axios response interceptor for unified response structures
 apiClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    // If request succeeds, backend must be online
+    useSentinelStore.getState().setBackendOnline(true);
+    return response.data;
+  },
   (error) => {
+    if (error.response && error.response.status === 503 && error.response.data?.error === 'Backend is offline') {
+      useSentinelStore.getState().setBackendOnline(false);
+    }
     const errorMsg = error.response?.data?.error || error.message || 'API Communication Error';
     return Promise.reject(new Error(errorMsg));
   }
@@ -50,7 +58,12 @@ export const api = {
   updateSettings: (data) => apiClient.put('/settings', data),
   getSystemInfo: () => apiClient.get('/settings/info'),
   postScan: () => apiClient.post('/settings/scan'),
-  resetDatabase: () => apiClient.post('/settings/reset', { confirm: 'RESET_CONFIRMED' })
+  resetDatabase: () => apiClient.post('/settings/reset', { confirm: 'RESET_CONFIRMED' }),
+
+  // System Control
+  systemShutdown: () => apiClient.post('/system/shutdown'),
+  systemStart: () => apiClient.post('/system/start'),
+  getSystemStatus: () => apiClient.get('/system/status')
 };
 
 export default api;

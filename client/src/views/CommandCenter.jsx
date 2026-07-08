@@ -13,6 +13,7 @@ const CommandCenter = ({ onSelectDevice }) => {
   const { 
     devices, 
     alerts, 
+    settings,
     systemInfo, 
     bandwidthHistory, 
     addToast,
@@ -66,7 +67,7 @@ const CommandCenter = ({ onSelectDevice }) => {
   const currentSpeedRxMbps = currentSpeedRx / (1024 * 1024);
 
   return (
-    <div className="fade-in">
+    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '20px' }}>
       {/* Top Overview KPI Strip */}
       <KPIStrip 
         stats={stats} 
@@ -124,7 +125,7 @@ const CommandCenter = ({ onSelectDevice }) => {
           >
             <GaugeWidget 
               value={currentSpeedRxMbps} 
-              max={100} // Default 100 Mbps caps limit
+              max={settings?.ispRxLimit || 100}
               label="CURRENT RX LOAD" 
               unit="Mbps" 
             />

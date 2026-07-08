@@ -34,6 +34,7 @@ const useSentinelStore = create((set, get) => ({
   // UI states
   isConnected: false,
   isScanning: false,
+  isBackendOnline: true,
   toasts: [],
 
   // General Setters
@@ -44,6 +45,7 @@ const useSentinelStore = create((set, get) => ({
   setSystemInfo: (systemInfo) => set({ systemInfo }),
   setConnected: (isConnected) => set({ isConnected }),
   setScanning: (isScanning) => set({ isScanning }),
+  setBackendOnline: (isBackendOnline) => set({ isBackendOnline }),
 
   // F19: Incremental device updates — properly merge metadata objects instead of overwriting
   updateDeviceInStore: (device) => set((state) => {

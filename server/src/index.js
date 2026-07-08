@@ -9,6 +9,7 @@ const dbHelper = require('./database/db');
 const orchestrator = require('./engine/discovery-orchestrator');
 const triggerEngine = require('./engine/trigger-engine');
 const alertManager = require('./engine/alert-manager');
+const systemState = require('./systemState');
 
 // Create Express app
 const app = express();
@@ -61,6 +62,17 @@ app.use(rateLimiter);
 // B05: Apply authentication middleware to all /api routes
 app.use('/api', authMiddleware);
 
+// Middleware to block API requests when backend is offline
+app.use('/api', (req, res, next) => {
+  if (req.path.startsWith('/system')) {
+    return next();
+  }
+  if (!systemState.isOnline) {
+    return res.status(503).json({ success: false, error: 'Backend is offline' });
+  }
+  next();
+});
+
 // Bind API REST endpoints
 app.use('/api', apiRoutes);
 
@@ -77,13 +89,22 @@ app.use(express.static(distPath));
 // Create HTTP server
 const server = http.createServer(app);
 
-// Initialize real-time WebSocket communication
-websocketRealtime.initialize(server);
+systemState.startBackend = () => {
+  console.log('Starting backend services...');
+  websocketRealtime.initialize(server);
+  orchestrator.initialize();
+  triggerEngine.initialize(orchestrator);
+  alertManager.initialize(triggerEngine, websocketRealtime);
+};
 
-// Initialize scanning orchestrator and security rules evaluations
-orchestrator.initialize();
-triggerEngine.initialize(orchestrator);
-alertManager.initialize(triggerEngine, websocketRealtime);
+systemState.stopBackend = () => {
+  console.log('Stopping backend services...');
+  orchestrator.shutdown();
+  websocketRealtime.shutdown();
+};
+
+// Initialize backend services for the first time
+systemState.startBackend();
 
 // Schedule daily database housekeeping
 const cron = require('node-cron');

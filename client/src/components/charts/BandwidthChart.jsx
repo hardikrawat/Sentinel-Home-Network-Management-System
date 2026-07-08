@@ -20,7 +20,7 @@ const BandwidthChart = ({ history = [], maxLimit = 100 }) => {
         datasets: [
           {
             label: 'DOWNLOAD (RX)',
-            data: history.map((h) => parseFloat((h.rx / (1024 * 1024)).toFixed(2))), // convert bytes to Mbps
+            data: history.map((h) => parseFloat(((h.total?.rx_sec || 0) / (1024 * 1024)).toFixed(2))), // convert bytes to Mbps
             borderColor: '#FF6B9D', // Saturated Pink
             borderWidth: 3,
             backgroundColor: 'rgba(255, 107, 157, 0.08)',
@@ -34,7 +34,7 @@ const BandwidthChart = ({ history = [], maxLimit = 100 }) => {
           },
           {
             label: 'UPLOAD (TX)',
-            data: history.map((h) => parseFloat((h.tx / (1024 * 1024)).toFixed(2))), // convert bytes to Mbps
+            data: history.map((h) => parseFloat(((h.total?.tx_sec || 0) / (1024 * 1024)).toFixed(2))), // convert bytes to Mbps
             borderColor: '#4DEEEA', // Saturated Cyan
             borderWidth: 3,
             backgroundColor: 'rgba(77, 238, 234, 0.08)',
@@ -122,14 +122,14 @@ const BandwidthChart = ({ history = [], maxLimit = 100 }) => {
     chartRef.current.data.labels = history.map((h) => 
       new Date(h.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     );
-    chartRef.current.data.datasets[0].data = history.map((h) => parseFloat((h.rx / (1024 * 1024)).toFixed(2)));
-    chartRef.current.data.datasets[1].data = history.map((h) => parseFloat((h.tx / (1024 * 1024)).toFixed(2)));
+    chartRef.current.data.datasets[0].data = history.map((h) => parseFloat(((h.total?.rx_sec || 0) / (1024 * 1024)).toFixed(2)));
+    chartRef.current.data.datasets[1].data = history.map((h) => parseFloat(((h.total?.tx_sec || 0) / (1024 * 1024)).toFixed(2)));
 
     chartRef.current.update('none'); // Update without full animations for CPU efficiency
   }, [history]);
 
   return (
-    <div style={{ height: '300px', width: '100%', position: 'relative' }}>
+    <div style={{ height: '100%', width: '100%', position: 'relative', minHeight: '150px' }}>
       <canvas ref={canvasRef} />
     </div>
   );

@@ -13,6 +13,9 @@ const useStore = create((set, get) => ({
   connectionStatus: 'disconnected', // 'disconnected' | 'connected' | 'reconnecting'
   sidebarCollapsed: false,
   currentView: 'dashboard',
+  isConnected: false,
+  isScanning: false,
+  isBackendOnline: true,
   selectedDevice: null,
   toasts: [],
   scanProgress: null,
@@ -29,6 +32,10 @@ const useStore = create((set, get) => ({
   },
 
   // ─── Device Actions ────────────────────────────────────────────────────────
+
+  setConnected: (isConnected) => set({ isConnected }),
+  setScanning: (isScanning) => set({ isScanning }),
+  setBackendOnline: (isBackendOnline) => set({ isBackendOnline }),
 
   setDevices: (devices) => set({ devices }),
 
